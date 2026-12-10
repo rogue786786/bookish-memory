@@ -1,0 +1,51 @@
+
+# Configure Remote Desktop
+Set-ItemProperty `
+    -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' `
+    -Name 'fDenyTSConnections' `
+    -Value 0
+
+# Require Network Level Authentication
+Set-ItemProperty `
+    -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' `
+    -Name 'UserAuthentication' `
+    -Value 1
+
+# Create a restricted remote desktop user
+$user = "RemoteBrowser"
+$password = Read-Host "Enter a strong password" -AsSecureString
+
+New-LocalUser -Name $user `
+    -Password $password `
+    -FullName "Remote Browser User"
+
+Add-LocalGroupMember `
+    -Group "Remote Desktop Users" `
+    -Member $user
+
+# Install Tailscale
+winget install --id Tailscale.Tailscale --exact `
+    --accept-package-agreements `
+    --accept-source-agreements
+
+# Install Google Chrome
+winget install --id Google.Chrome --exact `
+    --accept-package-agreements `
+    --accept-source-agreements
+
+# Authenticate Tailscale
+& "$env:ProgramFiles\Tailscale\tailscale.exe" up
+
+# Allow RDP through the Tailscale interface only
+Disable-NetFirewallRule -DisplayGroup "Remote Desktop"
+
+New-NetFirewallRule `
+    -DisplayName "Private Tailscale RDP" `
+    -Direction Inbound `
+    -Protocol TCP `
+    -LocalPort 3389 `
+    -InterfaceAlias "Tailscale" `
+    -Action Allow
+
+# Display private connection address
+& "$env:ProgramFiles\Tailscale\tailscale.exe" ip -4
